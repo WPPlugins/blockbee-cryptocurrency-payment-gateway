@@ -51,7 +51,7 @@ function check_status(ajax_url) {
                 is_paid = true;
             }
 
-            if (data.qr_code_value) {
+            if (data.qr_code_value !== '') {
                 jQuery('.blockbee_qrcode.value').attr("src", "data:image/png;base64," + data.qr_code_value);
             }
 
