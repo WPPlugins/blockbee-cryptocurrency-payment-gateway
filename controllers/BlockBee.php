@@ -61,6 +61,7 @@ class WC_BlockBee_Gateway extends WC_Payment_Gateway {
 	}
 
 	function load_coins() {
+        /*
 		if ( WC_BlockBee_Gateway::$HAS_TRIGGERED ) {
 			return;
 		}
@@ -71,9 +72,10 @@ class WC_BlockBee_Gateway extends WC_Payment_Gateway {
 
 			return;
 		}
+        */
 
 		$coins = BlockBee\Helper::get_supported_coins();
-		set_transient( 'blockbee_coins', $coins, 86400 );
+		// set_transient( 'blockbee_coins', $coins, 86400 );
 		WC_BlockBee_Gateway::$COIN_OPTIONS = $coins;
 	}
 
