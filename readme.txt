@@ -1,9 +1,9 @@
 === BlockBee Cryptocurrency Payment Gateway ===
 Contributors: blockbee
 Tags: crypto payments, woocommerce, payment gateway, crypto, payment, pay with crypto, payment request, bitcoin, bnb, usdt, ethereum, monero, litecoin, bitcoin cash, shib, doge
-Requires at least: 5
-Tested up to: 6.4.3
-Stable tag: 1.0.19
+Requires at least: 5.8
+Tested up to: 6.5
+Stable tag: 1.0.20
 Requires PHP: 7.2
 WC requires at least: 5.8
 WC tested up to: 8.6.1
@@ -32,7 +32,7 @@ The BlockBee plugin extends WooCommerce, allowing you to get paid in crypto dire
 * (DOGE) Dogecoin
 
 
-among many others, for a full list of the supported cryptocurrencies and tokens, check [this page](https://blockbee.io/pricing/).
+among many others, for a full list of the supported cryptocurrencies and tokens, check [this page](https://blockbee.io/fees/).
 
 = Auto-value conversion =
 
@@ -225,6 +225,9 @@ The easiest and fastest way is via our live chat on our [website](https://blockb
 * Add new choices for order cancellation.
 
 = 1.0.19 =
+* Minor fixes and improvements.
+
+= 1.0.20 =
 * Minor fixes and improvements.
 
 == Upgrade Notice ==
