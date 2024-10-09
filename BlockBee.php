@@ -3,11 +3,11 @@
 Plugin Name: BlockBee Cryptocurrency Payment Gateway
 Plugin URI: https://blockbee.io/resources/woocommerce/
 Description: Accept cryptocurrency payments on your WooCommerce website
-Version: 1.0.1
-Requires at least: 5
-Tested up to: 6.0.3
+Version: 1.2.5
+Requires at least: 5.8
+Tested up to: 6.6.2
 WC requires at least: 5.8
-WC tested up to: 7.0.0
+WC tested up to: 9.3.3
 Requires PHP: 7.2
 Author: BlockBee
 Author URI: https://blockbee.io/
@@ -52,8 +52,14 @@ function blockbee_loader()
 
     blockbee_include_dirs($dirs);
 
-    $mo_file_path = dirname(__FILE__) . '/languages/blockbee-crypto-payment-gateway-for-woocommerce-' . get_locale() . '.mo';
-    load_textdomain('blockbee', $mo_file_path);
+    $language_dir = BLOCKBEE_PLUGIN_PATH . 'languages/';
+    $mo_file_path = $language_dir . 'blockbee-payment-gateway-for-woocommerce-' . get_locale() . '.mo';
+
+    if (file_exists($mo_file_path)) {
+        load_textdomain('blockbee-cryptocurrency-payment-gateway', $mo_file_path);
+    } else {
+        // error_log('Translation file not found: ' . $mo_file_path);
+    }
 
     $blockbee = new WC_BlockBee_Gateway();
 }
@@ -125,3 +131,15 @@ function blockbee_deactivation()
 {
     wp_clear_scheduled_hook('blockbee_cronjob');
 }
+
+add_action('wp_upgrade', 'blockbee_update_checker', 10, 2);
+
+if (!wp_next_scheduled('blockbee_cronjob')) {
+    wp_schedule_event(time(), 'blockbee_interval', 'blockbee_cronjob');
+}
+
+add_action('before_woocommerce_init', function () {
+    if (class_exists(\Automattic\WooCommerce\Utilities\FeaturesUtil::class)) {
+        \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility('custom_order_tables', __FILE__, true);
+    }
+});
