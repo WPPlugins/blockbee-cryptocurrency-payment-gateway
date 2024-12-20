@@ -1,11 +1,10 @@
 <?php
 
-namespace BlockBee;
+namespace BlockBee\Utils;
 
 use Exception;
 
-class Helper
-{
+class Api {
     private static $base_url = "https://api.blockbee.io";
     private $callback_url = null;
     private $coin = null;
@@ -48,7 +47,7 @@ class Helper
             'convert' => 1,
         ];
 
-        $response = Helper::_request($this->coin, 'create', $bb_params);
+        $response = Api::_request($this->coin, 'create', $bb_params);
 
         if ($response->status == 'success') {
             $this->payment_address = $response->address_in;
@@ -70,7 +69,7 @@ class Helper
 			'callback' => $callback,
 		];
 
-		$response = Helper::_request($coin, 'logs', $params);
+		$response = Api::_request($coin, 'logs', $params);
 
 		if ($response->status == 'success') {
 			return $response->callbacks;
@@ -100,7 +99,7 @@ class Helper
             ];
         }
 
-        $response = Helper::_request($coin, 'qrcode', $params);
+        $response = Api::_request($coin, 'qrcode', $params);
 
         if ($response->status == 'success') {
             return ['qr_code' => $response->qr_code, 'uri' => $response->payment_uri];
@@ -111,7 +110,7 @@ class Helper
 
     public static function get_supported_coins()
     {
-        $info = Helper::get_info(null, true);
+        $info = Api::get_info(null, true);
 
         if (empty($info)) {
             return null;
@@ -153,7 +152,7 @@ class Helper
             $params['prices'] = '0';
         }
 
-        $response = Helper::_request($coin, 'info', $params, $assoc);
+        $response = Api::_request($coin, 'info', $params, $assoc);
 
         if (empty($coin) || $response->status == 'success') {
             return $response;
@@ -175,7 +174,7 @@ class Helper
             'value' => $value,
         ];
 
-        $response = Helper::_request('', 'convert', $params);
+        $response = Api::_request('', 'convert', $params);
 
         if ($response->status == 'success') {
             return $response->value_coin;
@@ -193,7 +192,7 @@ class Helper
             'apikey' => $api_key,
         ];
 
-        $response = Helper::_request($coin, 'estimate', $params);
+        $response = Api::_request($coin, 'estimate', $params);
 
         if ($response->status == 'success') {
             return $response->estimated_cost_currency;
@@ -246,20 +245,6 @@ class Helper
         return $params;
     }
 
-    public static function sig_fig($value, $digits)
-    {
-        $value = (string) $value;
-        if (strpos($value, '.') !== false) {
-            if ($value[0] != '-') {
-                return bcadd($value, '0.' . str_repeat('0', $digits) . '5', $digits);
-            }
-
-            return bcsub($value, '0.' . str_repeat('0', $digits) . '5', $digits);
-        }
-
-        return $value;
-    }
-
     public function payment_request($redirect_url, $value, $currency, $order_id, $cancellation_timeout)
     {
         if (empty($redirect_url) || empty($value)) {
@@ -287,7 +272,7 @@ class Helper
             $bb_parameters['expire_at'] = (time() + 60) + $cancellation_timeout;
         }
 
-        $response = Helper::_request(null, 'checkout/request', $bb_parameters);
+        $response = Api::_request(null, 'checkout/request', $bb_parameters);
 
         if ($response->status === 'success') {
             return $response;
@@ -302,7 +287,7 @@ class Helper
             'apikey' => $api_key
         ];
 
-        $response = Helper::_request(null, 'checkout/logs', $params);
+        $response = Api::_request(null, 'checkout/logs', $params);
 
         if ($response->status === 'success') {
             return $response->notifications;
@@ -313,7 +298,7 @@ class Helper
 
     private static function _request($coin, $endpoint, $params = [], $assoc = false)
     {
-        $base_url = Helper::$base_url;
+        $base_url = Api::$base_url;
 
         if (!empty($params)) {
             $data = http_build_query($params);
@@ -334,7 +319,7 @@ class Helper
             try {
                 $response = json_decode(wp_remote_retrieve_body(wp_remote_get($url)), $assoc);
 
-                if ($response->status === 'error') {
+                if (isset($response->status) && $response->status === 'error') {
                     // If API is giving error, no point is keeping retrying since result will be the same.
                     return $response;
                 }
