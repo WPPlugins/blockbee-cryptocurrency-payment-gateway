@@ -32,6 +32,11 @@ class WC_BlockBee_Payments extends AbstractPaymentMethodType {
     private string $scriptId = '';
 
     /**
+     * @var bool
+     */
+    private bool $checkout_style_hooked = false;
+
+    /**
      * @return void
      */
     public function __construct()
@@ -44,14 +49,30 @@ class WC_BlockBee_Payments extends AbstractPaymentMethodType {
      */
     public function initialize(): void
     {
-        $this->settings = get_option("woocommerce_{$this->name}_settings", []);
-        $this->gateway = WC()->payment_gateways->payment_gateways()[$this->name];
+        $settings = get_option("woocommerce_{$this->name}_settings", []);
+        $this->settings = is_array($settings) ? $settings : [];
+
+        $gateways = (function_exists('WC') && WC() && WC()->payment_gateways)
+            ? WC()->payment_gateways->payment_gateways()
+            : [];
+        $this->gateway = (isset($gateways[$this->name]) && is_object($gateways[$this->name]))
+            ? $gateways[$this->name]
+            : null;
+
+        if (!$this->checkout_style_hooked) {
+            $this->checkout_style_hooked = true;
+            add_action('wp_enqueue_scripts', [$this, 'maybe_enqueue_checkout_block_style']);
+        }
     }
 
     /**
      * @return bool
      */
     public function is_active() {
+        if (!is_object($this->gateway)) {
+            return false;
+        }
+
         $is_active = false;
 
         if (!empty($this->get_setting('api_key')) && filter_var( $this->get_setting( 'enabled', false ), FILTER_VALIDATE_BOOLEAN )) {
@@ -66,11 +87,25 @@ class WC_BlockBee_Payments extends AbstractPaymentMethodType {
      */
     public function get_payment_method_data(): array
     {
+        if (!is_object($this->gateway)) {
+            return [];
+        }
+
         $load_coins = \BlockBee\Controllers\WC_BlockBee_Gateway::load_coins();
         $output_coins = [];
 
-        if ($load_coins) {
-            foreach ($this->get_setting('coins') as $coin) {
+        $configured_coins = $this->get_setting('coins');
+
+        if ($load_coins && is_array($configured_coins)) {
+            foreach ($configured_coins as $coin) {
+                // Skip coins that are no longer in the live supported list
+                // (such as a delisted token):
+                // array_merge(..., null) would otherwise fatal the whole
+                // Blocks checkout for that store.
+                if (!isset($load_coins[$coin]) || !is_array($load_coins[$coin])) {
+                    continue;
+                }
+
                 $output_coins[] = array_merge(
                     ['ticker' => $coin],
                     $load_coins[$coin]
@@ -139,7 +174,7 @@ class WC_BlockBee_Payments extends AbstractPaymentMethodType {
             'wp-api-fetch'
         ], $version, true);
         wp_localize_script($handle, 'blockbeeData', [
-            'nonce' => wp_create_nonce('blockbee_rest'),
+            'nonce' => wp_create_nonce('wp_rest'),
         ]);
 
         return [
@@ -148,16 +183,38 @@ class WC_BlockBee_Payments extends AbstractPaymentMethodType {
     }
 
     /**
+     * Enqueue Checkout block styles early on regular Checkout block pages
+     * when this gateway is active.
+     *
+     * @return void
+     */
+    public function maybe_enqueue_checkout_block_style(): void
+    {
+        if (!$this->is_active() || !Helper::is_checkout_block_page()) {
+            return;
+        }
+
+        $this->register_style();
+    }
+
+    /**
      * @return string
      */
     public function register_style(): string
     {
+        if (!$this->is_active()) {
+            return '';
+        }
+
         $handle = 'blockbee-' . str_replace(['.css', '_', '.'], ['', '-', '-'], 'blocks-styles.css');
         $version = defined('BLOCKBEE_PLUGIN_VERSION') ? BLOCKBEE_PLUGIN_VERSION : false;
+        $style_url = (function_exists('plugins_url') && defined('BLOCKBEE_PLUGIN_FILE'))
+            ? plugins_url('static/blocks-styles.css', BLOCKBEE_PLUGIN_FILE)
+            : BLOCKBEE_PLUGIN_URL . 'static/blocks-styles.css';
 
         wp_register_style(
             $handle,
-            BLOCKBEE_PLUGIN_URL . 'static/' . 'blocks-styles.css',
+            $style_url,
             [],
             $version
         );

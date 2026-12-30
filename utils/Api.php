@@ -6,6 +6,7 @@ use Exception;
 
 class Api {
     private static $base_url = "https://api.blockbee.io";
+    private $payment_address = null;
     private $callback_url = null;
     private $coin = null;
     private $pending = false;
@@ -58,7 +59,7 @@ class Api {
         return null;
     }
 
-    public static function check_logs($callback, $coin)
+    public static function check_logs($callback, $coin, $api_key = '')
 	{
 
 		if (empty($coin) || empty($callback)) {
@@ -67,18 +68,19 @@ class Api {
 
 		$params = [
 			'callback' => $callback,
+			'apikey' => $api_key,
 		];
 
 		$response = Api::_request($coin, 'logs', $params);
 
-		if ($response->status == 'success') {
+		if (isset($response->status) && $response->status == 'success') {
 			return $response->callbacks;
 		}
 
 		return false;
 	}
 
-    public static function get_static_qrcode($address, $coin, $value, $api_key, $size = 300)
+    public static function get_static_qrcode($address, $coin, $value, $api_key, $size = 300, $tries = 3, $timeout = 30)
     {
         if (empty($address)) {
             return null;
@@ -99,7 +101,7 @@ class Api {
             ];
         }
 
-        $response = Api::_request($coin, 'qrcode', $params);
+        $response = Api::_request($coin, 'qrcode', $params, false, $tries, $timeout);
 
         if ($response->status == 'success') {
             return ['qr_code' => $response->qr_code, 'uri' => $response->payment_uri];
@@ -111,7 +113,7 @@ class Api {
     public static function get_supported_coins() {
         $info = Api::get_info(null, true);
 
-        if (empty($info)) {
+        if (empty($info) || !is_array($info)) {
             return null;
         }
 
@@ -120,6 +122,12 @@ class Api {
         $coins = [];
 
         foreach ($info as $chain => $data) {
+            // When the API fails, the reply holds strings such as
+            // "status": "error" instead of coin lists. Skip them.
+            if (!is_array($data)) {
+                continue;
+            }
+
             $is_base_coin = in_array('ticker', array_keys($data));
             if ($is_base_coin) {
                 $coins[$chain] = [
@@ -131,6 +139,10 @@ class Api {
 
             $base_ticker = "{$chain}_";
             foreach ($data as $token => $subdata) {
+                if (!is_array($subdata)) {
+                    continue;
+                }
+
                 $chain_upper = strtoupper($chain);
                 $coins[$base_ticker . $token] = [
                     'name' => "{$subdata['coin']} ({$chain_upper})",
@@ -160,7 +172,7 @@ class Api {
         return null;
     }
 
-    public static function get_conversion($from, $to, $value, $disable_conversion)
+    public static function get_conversion($from, $to, $value, $disable_conversion, $tries = 3, $timeout = 30)
     {
 
         if ($disable_conversion) {
@@ -173,7 +185,7 @@ class Api {
             'value' => $value,
         ];
 
-        $response = Api::_request('', 'convert', $params);
+        $response = Api::_request('', 'convert', $params, false, $tries, $timeout);
 
         if ($response->status == 'success') {
             return $response->value_coin;
@@ -305,7 +317,13 @@ class Api {
         return null;
     }
 
-    private static function _request($coin, $endpoint, $params = [], $assoc = false)
+    /**
+     * @param int $tries   attempts before giving up (3 by default)
+     * @param int $timeout seconds allowed for each attempt (30 by default);
+     *                     the payment page's rate refresh uses 1 x 10 s so a
+     *                     slow API never keeps a shopper waiting long.
+     */
+    private static function _request($coin, $endpoint, $params = [], $assoc = false, $tries = 3, $timeout = 30)
     {
         $base_url = Api::$base_url;
 
@@ -324,13 +342,25 @@ class Api {
             $url .= "?{$data}";
         }
 
-        for ($y = 0; $y < 5; $y++) {
+        $tries = max(1, (int) $tries);
+        $timeout = max(1, (int) $timeout);
+
+        for ($y = 0; $y < $tries; $y++) {
             try {
                 $ch = curl_init();
                 curl_setopt($ch, CURLOPT_URL, $url);
                 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                // Bound each attempt so a slow/unresponsive upstream cannot
+                // hang a PHP worker indefinitely (retried up to $tries times).
+                curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, min(5, $timeout));
+                curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
                 $response = curl_exec($ch);
-                curl_close($ch);
+                // curl_close() does nothing since PHP 8.0 (the handle is freed
+                // when $ch goes away) and is deprecated in 8.5, where the notice
+                // could end up inside an AJAX JSON reply.
+                if (PHP_VERSION_ID < 80000) {
+                    curl_close($ch);
+                }
 
                 $response_json = json_decode($response, $assoc);
 
